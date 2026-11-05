@@ -1,0 +1,80 @@
+{{define "calendar"}}
+<section id="calendar" class="panel calendar"
+         hx-get="/calendar?m={{.Month}}&d={{.Selected}}" hx-trigger="tasksChanged from:body"
+         hx-target="this" hx-swap="outerHTML">
+  <div class="panel-head">
+    <h2>{{.Label}}</h2>
+    <nav class="cal-nav">
+      <button type="button" class="ghost" hx-get="/calendar?m={{.Prev}}" title="Previous month">‹</button>
+      <button type="button" class="ghost small" hx-get="/calendar">today</button>
+      <button type="button" class="ghost" hx-get="/calendar?m={{.Next}}" title="Next month">›</button>
+    </nav>
+  </div>
+  <div class="cal-grid">
+    {{range weekdays}}<div class="cal-wd">{{.}}</div>{{end}}
+    {{range .Weeks}}{{range .}}
+    <div class="cal-day{{if not .InMonth}} out{{end}}{{if .Today}} today{{end}}{{if .Selected}} selected{{end}}"
+         hx-get="/calendar?m={{$.Month}}&d={{.Date}}">
+      <span class="num">{{.Day}}</span>
+      {{range .Items}}<span class="cal-item {{.Kind}} prio-{{.Priority}}{{if .Done}} done{{end}}" title="{{if .Time}}{{.Time}} {{end}}{{.Title}}">{{if .Time}}<b>{{.Time}}</b> {{end}}{{firstLine .Title}}</span>{{end}}
+    </div>
+    {{end}}{{end}}
+  </div>
+  <div class="cal-dayview">
+    <h3>{{.SelectedLabel}}</h3>
+    {{if .DayItems}}
+    <ul class="day-items">
+      {{range .DayItems}}
+      {{if eq .Kind "deadline"}}
+      <li class="deadline prio-{{.Priority}}{{if .Done}} done{{end}}">
+        <span class="time">due</span>
+        <button type="button" class="linklike note" hx-get="/tasks/{{.ID}}/edit" hx-target="#modal-body" hx-swap="innerHTML">{{.Title}}</button>
+      </li>
+      {{else}}
+      <li class="event">
+        <span class="time">{{or .Time "all day"}}</span>
+        <button type="button" class="linklike note" hx-get="/events/{{.ID}}/edit" hx-target="#modal-body" hx-swap="innerHTML"
+                title="{{.Title}}">{{firstLine .Title}}{{if ne (firstLine .Title) .Title}} <span class="chip more">≡</span>{{end}}</button>
+        <button type="button" class="ghost small" hx-get="/events/{{.ID}}/edit" hx-target="#modal-body" hx-swap="innerHTML"
+                title="Edit event">✎</button>
+        <button type="button" class="ghost small" hx-post="/events/{{.ID}}/delete?m={{$.Month}}&d={{$.Selected}}"
+                hx-confirm="Delete this event?" title="Delete event">×</button>
+      </li>
+      {{end}}
+      {{end}}
+    </ul>
+    {{else}}<p class="empty">Nothing here yet.</p>{{end}}
+    <form class="event-form" hx-post="/events">
+      <input type="hidden" name="date" value="{{.Selected}}">
+      <input type="hidden" name="m" value="{{.Month}}">
+      <input name="time" class="time-input" placeholder="HH:MM" autocomplete="off" title="Time, 24h (optional)">
+      <input name="note" placeholder="Add event…" autocomplete="off">
+      <button type="submit">Add</button>
+    </form>
+    <p class="form-error" id="event-add-error"></p>
+  </div>
+</section>
+{{end}}
+
+{{define "event-edit"}}
+<form class="edit-form" hx-post="/events/{{.ID}}" hx-target="#calendar" hx-swap="outerHTML">
+  <div class="modal-head">
+    <h2>Edit event</h2>
+    <button type="button" class="ghost" data-close-modal title="Close (Esc)">✕</button>
+  </div>
+  <div class="row two">
+    <label>Date {{template "date-field" kv "name" "date" "value" .Date}}</label>
+    <label>Time
+      <input name="time" value="{{.Time}}" placeholder="HH:MM (optional)" autocomplete="off" title="24h, e.g. 14:30 or 930">
+    </label>
+  </div>
+  <label>Note <textarea name="note" rows="5" autofocus>{{.Note}}</textarea></label>
+  <p class="form-error" id="form-error"></p>
+  <div class="modal-foot">
+    <div class="danger">
+      <button type="button" hx-post="/events/{{.ID}}/delete?d={{.Date}}" hx-confirm="Delete this event?">Delete</button>
+    </div>
+    <button type="submit" class="primary">Save</button>
+  </div>
+</form>
+{{end}}

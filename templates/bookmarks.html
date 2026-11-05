@@ -1,0 +1,39 @@
+{{define "bookmarks"}}
+<section id="bookmarks" class="panel bookmarks" hx-target="this" hx-swap="outerHTML">
+  <div class="panel-head">
+    <h2>Bookmarks</h2>
+    <button type="button" class="ghost small" data-bm-edit><span class="edit-off">edit</span><span class="edit-on">done</span></button>
+  </div>
+  {{if not .}}<p class="empty">No bookmarks yet. Press <b>edit</b> and create a group.</p>{{end}}
+  <div class="bm-groups">
+    {{range .}}
+    <div class="bm-group" data-id="{{.ID}}">
+      <div class="bm-group-head">
+        <h3>{{.Name}}</h3>
+        <span class="edit-only">
+          <button type="button" class="ghost small" hx-post="/bookmarks/groups/{{.ID}}/rename" hx-prompt="Rename “{{.Name}}” to:" title="Rename group">✎</button>
+          <button type="button" class="ghost small" hx-post="/bookmarks/groups/{{.ID}}/delete"
+                  hx-confirm="Delete group “{{.Name}}” and all its links?" title="Delete group">×</button>
+        </span>
+      </div>
+      <ul class="bm-links" data-group="{{.ID}}">{{range .Links}}<li data-id="{{.ID}}">
+        <a href="{{.URL}}" title="{{.URL}}" target="_blank" rel="noopener noreferrer"><span class="fav" data-l="{{initial .Title}}"><img src="{{.Favicon}}" alt="" width="16" height="16" loading="lazy" onload="this.parentNode.classList.add('ok')"></span><span>{{.Title}}</span></a>
+        <span class="edit-only">
+          <button type="button" class="ghost small" hx-post="/bookmarks/{{.ID}}/rename" hx-prompt="Rename “{{.Title}}” to:" title="Rename">✎</button>
+          <button type="button" class="ghost small" hx-post="/bookmarks/{{.ID}}/delete" title="Delete">×</button>
+        </span>
+      </li>{{end}}</ul>
+      <form class="edit-only bm-add" hx-post="/bookmarks">
+        <input type="hidden" name="group_id" value="{{.ID}}">
+        <input name="url" placeholder="URL" required autocomplete="off">
+        <input name="title" placeholder="Title (optional)" autocomplete="off">
+        <button type="submit" title="Add link">+</button>
+      </form>
+    </div>
+    {{end}}
+  </div>
+  <form class="edit-only bm-new-group" hx-post="/bookmarks/groups">
+    <input name="name" placeholder="+ New group" required autocomplete="off">
+  </form>
+</section>
+{{end}}

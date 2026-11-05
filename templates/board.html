@@ -1,0 +1,125 @@
+{{define "board"}}
+<section id="board" class="board" hx-target="#board" hx-swap="outerHTML">
+  {{if .Tags}}
+  <div class="tag-filter">
+    {{range .Tags}}<button type="button" class="chip tag c-{{tagColor .}}" data-tag="{{.}}">#{{.}}</button>{{end}}
+    <button type="button" class="chip clear-filter" data-clear-filter>× clear</button>
+  </div>
+  {{end}}
+  <div class="columns">
+    {{range .Columns}}
+    <div class="column col-{{.Status}}">
+      <div class="column-head">
+        <h2>{{.Title}}</h2><span class="count">{{.Count}}</span>
+        {{if and (eq .Status "done") .Count}}
+        <button type="button" class="ghost small push-right" hx-post="/tasks/archive-done"
+                hx-confirm="Archive all done tasks? They disappear from the board and calendar.">archive</button>
+        {{end}}
+      </div>
+      <form class="quick-add" hx-post="/tasks">
+        <input type="hidden" name="status" value="{{.Status}}">
+        <input id="qa-{{.Status}}" name="text" autocomplete="off" placeholder="+ Add task   #tag !1-3 @fri"
+               title="#tag  ·  !1 !2 !3 priority  ·  @today @fri @20/11 @+3d deadline  ·  \ everything after a backslash goes to notes">
+      </form>
+      <div class="task-list root" data-status="{{.Status}}" data-parent="root">{{range .Cards}}{{template "card" .}}{{end}}</div>
+    </div>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+{{define "card"}}
+<div class="card prio-{{.Priority}}{{if eq .Status "done"}} is-done{{end}}" data-id="{{.ID}}" data-tags="{{join .Tags " "}}">
+  <div class="card-main">
+    {{if .CrumbTitle}}
+    <button type="button" class="crumb" hx-get="/tasks/{{.CrumbID}}/edit" hx-target="#modal-body" hx-swap="innerHTML"
+            title="Part of “{{.CrumbTitle}}”">↳ {{.CrumbTitle}}</button>
+    {{end}}
+    <div class="card-head">
+      {{if .Kids}}<button type="button" class="twisty" hx-post="/tasks/{{.ID}}/toggle"
+              title="{{if .Collapsed}}Expand{{else}}Collapse{{end}}">{{if .Collapsed}}▸{{else}}▾{{end}}</button>{{end}}
+      <span class="title" hx-get="/tasks/{{.ID}}/edit" hx-target="#modal-body" hx-swap="innerHTML">{{.Title}}</span>
+      <span class="actions">
+        <button type="button" hx-get="/tasks/{{.ID}}/subform" hx-target="#sub-{{.ID}}" hx-swap="innerHTML" title="Add subtask">+</button>
+        <button type="button" hx-get="/tasks/{{.ID}}/edit" hx-target="#modal-body" hx-swap="innerHTML" title="Edit">✎</button>
+      </span>
+    </div>
+    {{if or .DueLabel .Tags .KidsTotal .Notes}}
+    <div class="meta">
+      {{if .DueLabel}}<span class="chip due {{.DueClass}}" title="Deadline {{dmy .Deadline}}">◷ {{.DueLabel}}</span>{{end}}
+      {{if .KidsTotal}}<span class="chip progress{{if eq .KidsDone .KidsTotal}} complete{{else if eq .Status "done"}} warn{{end}}"
+            title="{{.KidsDone}} of {{.KidsTotal}} subtasks done">☑ {{.KidsDone}}/{{.KidsTotal}}{{if and .Collapsed .Kids}} · {{len .Kids}} hidden{{end}}</span>{{end}}
+      {{if .Notes}}<span class="chip notes" title="{{.Notes}}">≡ notes</span>{{end}}
+      {{range .Tags}}<span class="chip tag c-{{tagColor .}}">#{{.}}</span>{{end}}
+    </div>
+    {{end}}
+  </div>
+  <div class="subform-slot" id="sub-{{.ID}}">{{if .OpenSub}}{{template "subform" .Task}}{{end}}</div>
+  <div class="kids task-list{{if .Collapsed}} collapsed{{end}}" data-status="{{.Status}}" data-parent="{{.ID}}">{{range .Kids}}{{template "card" .}}{{end}}</div>
+</div>
+{{end}}
+
+{{define "subform"}}
+<form class="subform" hx-post="/tasks" hx-target="#board" hx-swap="outerHTML">
+  <input type="hidden" name="parent_id" value="{{.ID}}">
+  <input type="hidden" name="status" value="{{.Status}}">
+  <input id="sub-input-{{.ID}}" name="text" autocomplete="off" autofocus placeholder="Subtask…  #tag !2 @fri \ notes   (Esc to close)">
+</form>
+{{end}}
+
+{{define "task-edit"}}
+<form class="edit-form" hx-post="/tasks/{{.Task.ID}}" hx-target="#board" hx-swap="outerHTML">
+  <div class="modal-head">
+    <h2>Edit task</h2>
+    <button type="button" class="ghost" data-close-modal title="Close (Esc)">✕</button>
+  </div>
+  <label>Title <input name="title" value="{{.Task.Title}}" required autofocus autocomplete="off"></label>
+  <label>Notes <textarea name="notes" rows="4">{{.Task.Notes}}</textarea></label>
+  <div class="row">
+    <label>Status
+      <select name="status">{{range .Statuses}}<option value="{{.Key}}"{{if eq .Key $.Task.Status}} selected{{end}}>{{.Title}}</option>{{end}}</select>
+    </label>
+    <label>Priority
+      <select name="priority">{{range .Priorities}}<option value="{{.Val}}"{{if eq .Val $.Task.Priority}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </label>
+    <label>Deadline {{template "date-field" kv "name" "deadline" "value" .Task.Deadline}}</label>
+  </div>
+  <label>Tags <small>comma separated</small>
+    <input name="tags" id="edit-tags" value="{{join .Task.Tags ", "}}" autocomplete="off">
+  </label>
+  {{if .AllTags}}<div class="tag-suggest">{{range .AllTags}}<button type="button" class="chip tag c-{{tagColor .}}" data-add-tag="{{.}}">#{{.}}</button>{{end}}</div>{{end}}
+  <label>Part of
+    <select name="parent_id">
+      <option value="0">— nothing (top-level task) —</option>
+      {{range .Parents}}<option value="{{.ID}}"{{if eq .ID $.Task.ParentID}} selected{{end}}>{{indent .Depth}}{{.Title}}</option>{{end}}
+    </select>
+  </label>
+  {{if .Task.ParentID}}
+  <div class="detach-row">
+    <button type="button" hx-post="/tasks/{{.Task.ID}}/detach"
+            title="Make this a standalone task. Unsaved changes in this window are discarded.">⇱ Detach from “{{.ParentName}}”</button>
+    <small>makes it a standalone task</small>
+  </div>
+  {{end}}
+  <p class="form-error" id="form-error"></p>
+  <div class="modal-foot">
+    <div class="danger">
+      <button type="button" hx-post="/tasks/{{.Task.ID}}/delete"
+              hx-confirm="Delete “{{.Task.Title}}”?{{if .HasKids}} Its subtasks move up one level.{{end}}">Delete</button>
+      {{if .HasKids}}<button type="button" hx-post="/tasks/{{.Task.ID}}/delete?tree=1"
+              hx-confirm="Delete “{{.Task.Title}}” and ALL of its subtasks?">Delete with subtasks</button>{{end}}
+    </div>
+    <button type="submit" class="primary">Save</button>
+  </div>
+</form>
+{{end}}
+
+{{/* A text date field in dd/mm/yyyy with a picker button. Args: name, value (YYYY-MM-DD). */}}
+{{define "date-field"}}
+<span class="date-field">
+  <input name="{{.name}}" value="{{dmy .value}}" placeholder="dd/mm/yyyy" autocomplete="off"
+         title="dd/mm/yyyy, or: today, tomorrow, fri, 20/11, +3d">
+  <button type="button" class="ghost" data-pick-date title="Pick a date">📅</button>
+  <input type="date" class="date-picker" tabindex="-1" aria-hidden="true">
+</span>
+{{end}}

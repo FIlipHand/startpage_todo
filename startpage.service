@@ -1,0 +1,9 @@
+[Unit]
+Description=Start page (todo board, calendar, bookmarks)
+
+[Service]
+ExecStart=%h/Projects/todo_app/startpage -addr 127.0.0.1:8080
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
