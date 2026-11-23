@@ -51,6 +51,10 @@ After rebuilding, run `systemctl --user restart startpage`.
 - **Click a title** to edit it: notes, status, priority, deadline, tags, and *Part of* (its parent).
 - Dates are shown and typed as **dd/mm/yyyy** and times as **24h HH:MM**. Date fields also accept
   `fri`, `tomorrow`, `20/11`, `+3d`, and the 📅 button opens a picker.
+- **Tag groups:** select some tags in the filter row, press **+ Save group** and name it
+  (e.g. "Work"). The groups sit centered above the columns. Click one to show only its tags,
+  click it again to show everything, and use its **×** to delete it. Saving under an existing
+  name replaces that group's tags.
 - **`+` on a card** adds a subtask. Enter adds it and keeps the input open for the next one, Esc closes it.
 - **`▾` / `▸`** collapses or expands a group.
 - Press **`n`** to jump to "add task", **`t`** to toggle the theme.

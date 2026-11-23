@@ -214,6 +214,7 @@ type Column struct {
 type Board struct {
 	Columns []Column
 	Tags    []string
+	Groups  []FilterGroup
 }
 
 func buildBoard(tasks []*Task, tags []string, now time.Time, openSub int64) Board {

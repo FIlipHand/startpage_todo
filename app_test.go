@@ -297,3 +297,35 @@ func TestUnknownRoutes(t *testing.T) {
 		t.Fatalf("got %d", rec.Code)
 	}
 }
+
+func TestFilterGroups(t *testing.T) {
+	a := newTestApp(t)
+	post(t, a, "/tasks", url.Values{"text": {"Report #Work #meetings"}, "status": {"todo"}})
+	post(t, a, "/filter-groups", url.Values{"name": {"  Work  "}, "tags": {"Work meetings work"}})
+	gs, _ := loadFilterGroups(a.db)
+	if len(gs) != 1 || gs[0].Name != "Work" || strings.Join(gs[0].Tags, ",") != "work,meetings" {
+		t.Fatalf("saved: %+v", gs)
+	}
+	// same name (any case) replaces the tags instead of adding a second group
+	board := post(t, a, "/filter-groups", url.Values{"name": {"work"}, "tags": {"uni"}}).Body.String()
+	gs, _ = loadFilterGroups(a.db)
+	if len(gs) != 1 || strings.Join(gs[0].Tags, ",") != "uni" {
+		t.Fatalf("replaced: %+v", gs)
+	}
+	if !strings.Contains(board, `data-group-tags="uni"`) || !strings.Contains(board, `data-tags="meetings work"`) {
+		t.Fatal("board should render the group and lowercase card tags")
+	}
+	for _, bad := range []url.Values{{"name": {""}, "tags": {"x"}}, {"name": {"Empty"}, "tags": {"  "}}} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("POST", "/filter-groups", strings.NewReader(bad.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		a.routes().ServeHTTP(rec, req)
+		if rec.Code != 400 {
+			t.Fatalf("%v accepted: %d", bad, rec.Code)
+		}
+	}
+	post(t, a, "/filter-groups/1/delete", nil)
+	if gs, _ = loadFilterGroups(a.db); len(gs) != 0 {
+		t.Fatal("not deleted")
+	}
+}

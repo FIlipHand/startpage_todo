@@ -23,7 +23,8 @@ var staticFS embed.FS
 var tagColors = []string{"aqua", "blue", "purple", "green", "orange", "yellow", "red"}
 
 var funcs = template.FuncMap{
-	"join": strings.Join,
+	"join":  strings.Join,
+	"lower": strings.ToLower,
 	"tagColor": func(name string) string {
 		h := fnv.New32a()
 		h.Write([]byte(strings.ToLower(name)))

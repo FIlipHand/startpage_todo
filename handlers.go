@@ -38,6 +38,9 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /tasks/{id}/detach", a.detachTask)
 	mux.HandleFunc("POST /tasks/{id}/toggle", a.toggleTask)
 
+	mux.HandleFunc("POST /filter-groups", a.saveFilterGroup)
+	mux.HandleFunc("POST /filter-groups/{id}/delete", a.deleteFilterGroup)
+
 	mux.HandleFunc("GET /calendar", a.calendar)
 	mux.HandleFunc("POST /events", a.createEvent)
 	mux.HandleFunc("GET /events/{id}/edit", a.editEvent)
@@ -165,7 +168,11 @@ func (a *App) loadBoard(openSub int64) (Board, error) {
 	if err != nil {
 		return Board{}, err
 	}
-	return buildBoard(tasks, tags, a.now(), openSub), nil
+	b := buildBoard(tasks, tags, a.now(), openSub)
+	if b.Groups, err = loadFilterGroups(a.db); err != nil {
+		return Board{}, err
+	}
+	return b, nil
 }
 
 // boardChanged re-renders the board and tells the page that tasks changed

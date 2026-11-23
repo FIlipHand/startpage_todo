@@ -1,8 +1,17 @@
 {{define "board"}}
 <section id="board" class="board" hx-target="#board" hx-swap="outerHTML">
-  {{if .Tags}}
+  {{if or .Tags .Groups}}
+  <div class="filter-groups">
+    {{range .Groups}}<span class="fgroup" data-group-tags="{{join .Tags " "}}">
+      <button type="button" class="fgroup-apply" data-apply-group
+              title="Show only {{range $i, $t := .Tags}}{{if $i}}, {{end}}#{{$t}}{{end}} (click again to show everything)">{{.Name}}</button>
+      <button type="button" class="fgroup-del" hx-post="/filter-groups/{{.ID}}/delete"
+              hx-confirm="Delete the group “{{.Name}}”? The tags and tasks stay." title="Delete group">×</button>
+    </span>{{end}}
+    <button type="button" class="fgroup-save" data-save-group title="Save the selected tags as a named group">+ Save group</button>
+  </div>
   <div class="tag-filter">
-    {{range .Tags}}<button type="button" class="chip tag c-{{tagColor .}}" data-tag="{{.}}">#{{.}}</button>{{end}}
+    {{range .Tags}}<button type="button" class="chip tag c-{{tagColor .}}" data-tag="{{lower .}}">#{{.}}</button>{{end}}
     <button type="button" class="chip clear-filter" data-clear-filter>× clear</button>
   </div>
   {{end}}
@@ -29,7 +38,7 @@
 {{end}}
 
 {{define "card"}}
-<div class="card prio-{{.Priority}}{{if eq .Status "done"}} is-done{{end}}" data-id="{{.ID}}" data-tags="{{join .Tags " "}}">
+<div class="card prio-{{.Priority}}{{if eq .Status "done"}} is-done{{end}}" data-id="{{.ID}}" data-tags="{{lower (join .Tags " ")}}">
   <div class="card-main">
     {{if .CrumbTitle}}
     <button type="button" class="crumb" hx-get="/tasks/{{.CrumbID}}/edit" hx-target="#modal-body" hx-swap="innerHTML"

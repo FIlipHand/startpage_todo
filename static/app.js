@@ -82,15 +82,30 @@
   }
 
   // ---------- tag filter ----------
-  let activeTags = new Set(store.get('tagFilter', []));
+  // Tags are compared lowercase (the server treats them case-insensitively).
+  let activeTags = new Set(store.get('tagFilter', []).map((t) => t.toLowerCase()));
+  const groupTags = (g) => g.dataset.groupTags.split(' ').filter(Boolean);
+  const saveFilter = () => store.set('tagFilter', [...activeTags]);
 
   function applyFilter() {
     const board = $('#board');
     if (!board) return;
-    const known = new Set($$('.tag-filter [data-tag]', board).map((b) => b.dataset.tag));
-    activeTags = new Set([...activeTags].filter((t) => known.has(t))); // drop tags that no longer exist
+    const groups = $$('.fgroup', board);
+    // Drop tags that no longer exist anywhere (a group's tags count even with no tasks).
+    const known = new Set([...$$('.tag-filter [data-tag]', board).map((b) => b.dataset.tag), ...groups.flatMap(groupTags)]);
+    activeTags = new Set([...activeTags].filter((t) => known.has(t)));
     $$('.tag-filter [data-tag]', board).forEach((b) => b.classList.toggle('active', activeTags.has(b.dataset.tag)));
     board.classList.toggle('filtering', activeTags.size > 0);
+
+    // A group lights up when the selection is exactly its tags.
+    let groupActive = false;
+    for (const g of groups) {
+      const tags = groupTags(g);
+      const on = tags.length === activeTags.size && tags.every((t) => activeTags.has(t));
+      g.classList.toggle('active', on);
+      groupActive ||= on;
+    }
+    board.classList.toggle('group-active', groupActive);
 
     const cards = $$('.card', board);
     if (!activeTags.size) {
@@ -110,6 +125,18 @@
       c.classList.toggle('f-hide', !matches.get(c) && !kidVisible);
       c.classList.toggle('f-dim', !matches.get(c) && kidVisible);
     }
+  }
+
+  function saveGroup() {
+    if (!activeTags.size) return;
+    const tags = [...activeTags];
+    const name = (prompt(`Name for a group with #${tags.join(' #')}:`) || '').trim();
+    if (!name) return;
+    const same = $$('#board .fgroup-apply').find((b) => b.textContent.trim().toLowerCase() === name.toLowerCase());
+    if (same && !confirm(`Replace the tags of the group “${same.textContent.trim()}”?`)) return;
+    htmx.ajax('POST', '/filter-groups', {
+      target: '#board', swap: 'outerHTML', values: { name, tags: tags.join(' ') },
+    });
   }
 
   // ---------- bookmarks ----------
@@ -179,14 +206,22 @@
     if (tagBtn) {
       const tag = tagBtn.dataset.tag;
       activeTags.has(tag) ? activeTags.delete(tag) : activeTags.add(tag);
-      store.set('tagFilter', [...activeTags]);
+      saveFilter();
       return applyFilter();
     }
     if (t.closest('[data-clear-filter]')) {
       activeTags.clear();
-      store.set('tagFilter', []);
+      saveFilter();
       return applyFilter();
     }
+    const applyGroup = t.closest('[data-apply-group]');
+    if (applyGroup) { // click a group to filter by it; click it again to show everything
+      const g = applyGroup.closest('.fgroup');
+      activeTags = g.classList.contains('active') ? new Set() : new Set(groupTags(g));
+      saveFilter();
+      return applyFilter();
+    }
+    if (t.closest('[data-save-group]')) return saveGroup();
     const addTag = t.closest('[data-add-tag]');
     if (addTag) {
       const input = $('#edit-tags');

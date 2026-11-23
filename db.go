@@ -83,6 +83,15 @@ var migrations = []string{
 	ALTER TABLE pins ADD COLUMN anchor  TEXT NOT NULL DEFAULT '';
 	UPDATE pins SET img_key = lower(hex(randomblob(8)));
 	`,
+	// 4: named tag groups for one-click filtering
+	`
+	CREATE TABLE filter_groups (
+		id       INTEGER PRIMARY KEY,
+		name     TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		tags     TEXT NOT NULL DEFAULT '[]', -- JSON array of lowercase tag names
+		position REAL NOT NULL DEFAULT 0
+	);
+	`,
 }
 
 // querier is satisfied by both *sql.DB and *sql.Tx.

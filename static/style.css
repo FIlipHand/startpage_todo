@@ -89,6 +89,28 @@ main { display: grid; gap: 20px; padding-bottom: 40px; }
 }
 
 /* ---------- board ---------- */
+/* saved tag groups, centered above the columns */
+.filter-groups { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; margin-bottom: 12px; }
+.board:not(.filtering) .filter-groups:not(:has(.fgroup)) { display: none; }
+.fgroup {
+  display: inline-flex; align-items: stretch; overflow: hidden;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 999px;
+}
+.fgroup button { background: none; border: 0; border-radius: 0; color: var(--fg); }
+.fgroup-apply { padding: 5px 4px 5px 16px; font-weight: 600; }
+.fgroup-del { padding: 0 12px 0 8px; color: var(--faint) !important; }
+.fgroup-del:hover { color: var(--red) !important; }
+.fgroup:hover { border-color: var(--faint); }
+.fgroup.active { background: var(--accent); border-color: var(--accent); }
+.fgroup.active button { color: #282828; }
+.fgroup.active .fgroup-del { color: rgb(40 40 40 / .6) !important; }
+.fgroup-save {
+  background: none; border: 1px dashed var(--border-strong); border-radius: 999px;
+  color: var(--muted); padding: 5px 14px;
+}
+.fgroup-save:hover { color: var(--fg); border-color: var(--accent); }
+.board:not(.filtering) .fgroup-save, .board.group-active .fgroup-save { display: none; }
+
 .tag-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .tag-filter .chip { cursor: pointer; border: 1px solid transparent; }
 .tag-filter .chip.active { border-color: currentColor; }
