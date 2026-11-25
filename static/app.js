@@ -249,9 +249,12 @@
   });
 
   // ---------- (re)initialise after every htmx swap ----------
+  // Filter on afterSwap, not onLoad: htmx fires load only after its settle delay
+  // (~20ms), by which time the browser has already painted the unfiltered board.
+  document.body.addEventListener('htmx:afterSwap', applyFilter);
   htmx.onLoad((el) => {
     initBoard(el);
     initBookmarks(el);
-    applyFilter();
+    applyFilter(); // initial page load
   });
 })();
