@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	_ "modernc.org/sqlite"
 )
@@ -92,6 +93,36 @@ var migrations = []string{
 		position REAL NOT NULL DEFAULT 0
 	);
 	`,
+	// 5: sync. Every synced row gets a random, machine-independent uid (local integer
+	// ids stay as they are; the sync file refers to rows by uid). A trigger fills it in
+	// for rows inserted without one, so the rest of the app needs no changes.
+	`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);` +
+		uidMigration("tasks", "events", "bookmark_groups", "bookmarks", "filter_groups", "pins"),
+}
+
+func uidMigration(tables ...string) string {
+	var b strings.Builder
+	for _, t := range tables {
+		fmt.Fprintf(&b, `
+	ALTER TABLE %[1]s ADD COLUMN uid TEXT;
+	UPDATE %[1]s SET uid = lower(hex(randomblob(16)));
+	CREATE UNIQUE INDEX %[1]s_uid_idx ON %[1]s(uid);
+	CREATE TRIGGER %[1]s_uid_trg AFTER INSERT ON %[1]s WHEN NEW.uid IS NULL
+	BEGIN UPDATE %[1]s SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id; END;`, t)
+	}
+	return b.String()
+}
+
+func getSetting(q querier, key string) string {
+	var v string
+	q.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
+	return v
+}
+
+func setSetting(q querier, key, value string) error {
+	_, err := q.Exec(`INSERT INTO settings (key, value) VALUES (?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	return err
 }
 
 // querier is satisfied by both *sql.DB and *sql.Tx.

@@ -81,7 +81,8 @@ func main() {
 	defer db.Close()
 
 	tmpl := template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
-	app := &App{db: db, tmpl: tmpl, now: time.Now, ver: strconv.FormatInt(time.Now().Unix(), 36)}
+	app := &App{db: db, tmpl: tmpl, now: time.Now, ver: strconv.FormatInt(time.Now().Unix(), 36),
+		dataDir: filepath.Dir(*dbPath), newRemote: newSCPRemote}
 
 	srv := &http.Server{
 		Addr:              *addr,

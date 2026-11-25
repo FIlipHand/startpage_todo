@@ -1,0 +1,157 @@
+{{define "sync-start"}}
+<form class="edit-form sync-form" hx-post="/sync/start" hx-target="#modal-body" hx-swap="innerHTML"
+      hx-disabled-elt="find button[type=submit]">
+  <div class="modal-head">
+    <h2>Sync</h2>
+    <button type="button" class="ghost" data-close-modal title="Close (Esc)">✕</button>
+  </div>
+  <p class="sync-intro">
+    Downloads the encrypted copy from your server, lets you review what changed on the other machine,
+    then uploads the result. Uses your normal SSH config and keys.
+    {{if .LastSync}}<br>Last synced: <b>{{.LastSync}}</b>{{end}}
+  </p>
+  <div class="row two">
+    <label>Host <small>name from ~/.ssh/config, or user@host</small>
+      <input name="host" value="{{.Host}}" placeholder="myserver" required autocomplete="off"{{if not .Host}} autofocus{{end}}>
+    </label>
+    <label>File on the server <small>relative to your home</small>
+      <input name="path" value="{{or .Path "startpage.sync"}}" required autocomplete="off">
+    </label>
+  </div>
+  <label>Passphrase <small>not saved; the same on both machines</small>
+    <input type="password" name="passphrase" required autocomplete="off"{{if .Host}} autofocus{{end}}>
+  </label>
+  {{if .Confirm}}
+  <label>Passphrase again
+    <input type="password" name="confirm" required autocomplete="off">
+  </label>
+  {{end}}
+  {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
+  <div class="modal-foot">
+    <span class="sync-busy htmx-indicator">Talking to the server…</span>
+    <button type="submit" class="primary">Sync</button>
+  </div>
+</form>
+{{end}}
+
+{{define "sync-review"}}
+<div class="sync-review">
+  <div class="modal-head">
+    <h2>Review sync <small>{{.Host}}:{{.Path}}</small></h2>
+    <button type="button" class="ghost" data-close-modal title="Close; the review stays open until you apply or cancel">✕</button>
+  </div>
+  {{if .Notice}}<p class="sync-notice">{{.Notice}}</p>{{end}}
+
+  <section class="sync-section">
+    <h3>Conflicts <span class="count">{{len .Conflicts}}</span></h3>
+    {{range .Conflicts}}{{template "sync-conflict" .}}{{else}}<p class="empty">No conflicts left.</p>{{end}}
+  </section>
+
+  <section class="sync-section">
+    <h3>Solved <span class="count">{{len .Solved}}</span> <small>what will change on this machine; check it over</small></h3>
+    {{range .Solved}}{{template "sync-solved" .}}{{else}}<p class="empty">Nothing yet.</p>{{end}}
+  </section>
+
+  {{if .Outgoing}}
+  <details class="sync-outgoing">
+    <summary>Changes from this machine <span class="count">{{len .Outgoing}}</span>, uploaded as they are</summary>
+    <ul>{{range .Outgoing}}<li>{{.}}</li>{{end}}</ul>
+  </details>
+  {{end}}
+
+  {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
+  <div class="modal-foot">
+    <button type="button" hx-post="/sync/cancel" hx-swap="none"
+            hx-confirm="Cancel this sync? Nothing will be changed here or on the server.">Cancel sync</button>
+    <span class="sync-busy htmx-indicator">Applying &amp; uploading…</span>
+    <button type="button" class="primary" hx-post="/sync/apply" hx-target="#modal-body" hx-swap="innerHTML"
+            hx-disabled-elt="this"{{if .Conflicts}} disabled{{end}}>
+      {{if .Conflicts}}Resolve {{len .Conflicts}} conflict{{if gt (len .Conflicts) 1}}s{{end}} first{{else}}Apply &amp; upload{{end}}
+    </button>
+  </div>
+</div>
+{{end}}
+
+{{define "sync-what"}}
+<div class="sync-what">
+  <span class="chip">{{.Noun}}</span>
+  {{if .Label}}<b>{{.Label}}</b>{{end}}
+  {{if .FieldLabel}}<span class="sync-field">· {{.FieldLabel}}</span>{{end}}
+</div>
+{{end}}
+
+{{define "sync-conflict"}}
+<form class="sync-item conflict" hx-post="/sync/decide" hx-target="#modal-body" hx-swap="innerHTML">
+  <input type="hidden" name="id" value="{{.ID}}">
+  {{template "sync-what" .}}
+  <p class="sync-why">{{.Why}}</p>
+  {{if .LongText}}
+  <div class="sync-3way">
+    <div class="side">
+      <h4>This machine</h4>
+      <pre>{{.Local}}</pre>
+      <button name="choice" value="local">Keep this</button>
+    </div>
+    <div class="side merged">
+      <h4>Merged <small>edit freely</small></h4>
+      <textarea name="custom" rows="7">{{.Suggest}}</textarea>
+      <button name="choice" value="custom" class="primary">Use merged</button>
+    </div>
+    <div class="side">
+      <h4>Other machine</h4>
+      <pre>{{.Remote}}</pre>
+      <button name="choice" value="remote">Take this</button>
+    </div>
+  </div>
+  {{if .BaseRaw}}<details class="sync-base"><summary>Before (at the last sync)</summary><pre>{{.Base}}</pre></details>{{end}}
+  {{else}}
+  <div class="sync-2way">
+    <div class="side">
+      <h4>This machine</h4>
+      <div class="val">{{.Local}}</div>
+      <button name="choice" value="local">{{if eq .Kind "deleted-here"}}Keep deleted{{else}}Keep this{{end}}</button>
+    </div>
+    <div class="side">
+      <h4>Other machine</h4>
+      <div class="val">{{.Remote}}</div>
+      <button name="choice" value="remote">{{if eq .Kind "deleted-here"}}Restore it{{else if eq .Kind "deleted-there"}}Delete it{{else}}Take this{{end}}</button>
+    </div>
+  </div>
+  {{if .Editable}}
+  <div class="sync-custom">
+    <input name="custom" value="{{.LocalRaw}}" autocomplete="off" aria-label="Your own version">
+    <button name="choice" value="custom">Use this text</button>
+  </div>
+  {{end}}
+  {{if eq .Kind "edit"}}<p class="sync-was">Before (at the last sync): {{.Base}}</p>{{end}}
+  {{end}}
+</form>
+{{end}}
+
+{{define "sync-solved"}}
+<form class="sync-item solved{{if eq .Kind "note"}} note{{end}}" hx-post="/sync/decide" hx-target="#modal-body" hx-swap="innerHTML">
+  <input type="hidden" name="id" value="{{.ID}}">
+  {{template "sync-what" .}}
+  <span class="sync-outcome">{{.Outcome}}</span>
+  <span class="sync-by">{{if .ByUser}}you{{else if eq .Kind "note"}}info{{else}}auto{{end}}</span>
+  {{if eq .Kind "note"}}
+  {{else if .Conflict}}<button class="ghost small" name="choice" value="undo" title="Back to conflicts">change</button>
+  {{else if eq .Choice "remote"}}<button class="ghost small" name="choice" value="local">{{if eq .Kind "add"}}skip{{else if eq .Kind "delete"}}keep it{{else}}keep mine{{end}}</button>
+  {{else}}<button class="ghost small" name="choice" value="undo">accept</button>
+  {{end}}
+</form>
+{{end}}
+
+{{define "sync-done"}}
+<div class="sync-done{{if not .Error}} ok{{end}}">
+  <div class="modal-head">
+    <h2>{{if .Error}}Sync incomplete{{else}}Synced ✓{{end}}</h2>
+  </div>
+  {{if .Error}}<p class="form-error">{{.Error}}</p>{{end}}
+  <p>
+    {{if .Incoming}}{{.Incoming}} change{{if gt .Incoming 1}}s{{end}} from the other machine reviewed and applied.{{else}}Nothing new from the other machine.{{end}}
+    {{if .UpToDate}}The server copy was already up to date.{{else if not .Error}}{{if .Outgoing}}{{.Outgoing}} change{{if gt .Outgoing 1}}s{{end}} from this machine uploaded.{{else}}Uploaded.{{end}}{{end}}
+  </p>
+  <div class="modal-foot"><span></span><button type="button" class="primary" data-reload>Close</button></div>
+</div>
+{{end}}

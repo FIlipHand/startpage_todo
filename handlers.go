@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,6 +20,11 @@ type App struct {
 	tmpl *template.Template
 	now  func() time.Time
 	ver  string // cache-buster for static assets
+
+	dataDir   string                         // where the sync base is kept (next to the database)
+	newRemote func(host, path string) Remote // the server storage (scp; a fake in tests)
+	syncMu    sync.Mutex
+	syncSess  *syncSession
 }
 
 func (a *App) routes() http.Handler {
@@ -40,6 +46,12 @@ func (a *App) routes() http.Handler {
 
 	mux.HandleFunc("POST /filter-groups", a.saveFilterGroup)
 	mux.HandleFunc("POST /filter-groups/{id}/delete", a.deleteFilterGroup)
+
+	mux.HandleFunc("GET /sync", a.syncOpen)
+	mux.HandleFunc("POST /sync/start", a.syncStart)
+	mux.HandleFunc("POST /sync/decide", a.syncDecide)
+	mux.HandleFunc("POST /sync/apply", a.syncApply)
+	mux.HandleFunc("POST /sync/cancel", a.syncCancel)
 
 	mux.HandleFunc("GET /calendar", a.calendar)
 	mux.HandleFunc("POST /events", a.createEvent)

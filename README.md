@@ -108,6 +108,35 @@ Pictures stick to the page and scroll with it. Big photos are downscaled in the 
 (longest side 1600 px) and stored in the same SQLite file. From another website, drag-and-drop
 usually doesn't carry the actual file, so use right-click → *Copy Image*, then Ctrl+V.
 
+### Sync between machines
+
+Run the app on each machine and keep one encrypted file on any server you can `scp` to.
+Nothing runs on the server: the app only uploads/downloads the file (and renames the upload
+into place).
+
+1. Press **⇅ Sync** (top right). Enter the host (a name from `~/.ssh/config` works, so ports
+   and jump hosts are handled there) and the file path relative to your home. Both are remembered.
+2. Enter the passphrase. It is never saved, and it must be the same on both machines. The very
+   first sync creates the file and asks for it twice.
+3. The review window lists what changed on the other machine:
+   - **Conflicts**: things changed differently on both machines (or deleted on one, edited on
+     the other). Pick a side; for titles you can type your own, and for notes you get
+     *this machine | merged (editable) | other machine*.
+   - **Solved**: changes taken automatically (new tasks/events/bookmarks/pictures, a status
+     changed on one side, deletions, tag additions/removals) and conflicts you resolved.
+     Check them over; **keep mine** / **skip** / **change** flips any of them.
+   - Changes made on this machine are uploaded as they are.
+4. **Apply & upload** (enabled once no conflicts are left) updates this machine and uploads
+   the result. If either machine changed something during the review, it asks you to sync again.
+
+How it decides: each machine keeps the state from the last sync (`sync-base.json.gz` next
+to the database). Something changed on one side only is taken from that side; changed on both
+sides differently is a conflict. Order of cards, collapsed groups and picture placement merge
+silently. Your SSH key must be usable without a prompt (loaded in your SSH agent).
+
+**Second machine:** start with an empty app (or only new data) and sync. Everything from the
+server shows up under *Solved* as new.
+
 ## Development
 
 ```sh

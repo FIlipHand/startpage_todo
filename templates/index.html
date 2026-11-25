@@ -19,7 +19,11 @@
 <body>
 <header class="top">
   <div class="clock"><span id="clock-time"><span id="clock-hm"></span><span id="clock-sec"></span></span><span id="clock-date"></span></div>
-  <button type="button" id="theme-toggle" class="ghost" title="Toggle light / dark (t)">◐</button>
+  <div class="header-actions">
+    <button type="button" id="sync-open" class="ghost" hx-get="/sync" hx-target="#modal-body" hx-swap="innerHTML"
+            title="Sync with your other machine">⇅ Sync</button>
+    <button type="button" id="theme-toggle" class="ghost" title="Toggle light / dark (t)">◐</button>
+  </div>
 </header>
 <main>
   {{template "board" .Board}}

@@ -38,6 +38,8 @@
   });
   document.body.addEventListener('closeModal', () => modal.open && modal.close());
   modal.addEventListener('click', (e) => { if (e.target === modal) modal.close(); }); // backdrop click
+  // After a sync, the page shows stale data until reloaded.
+  modal.addEventListener('close', () => { if ($('.sync-done.ok', modal)) location.reload(); });
 
   // ---------- drag & drop on the board ----------
   // Hold Shift while dropping to move only the card itself and leave the
@@ -199,6 +201,7 @@
     if (t.closest('#theme-toggle')) return toggleTheme();
     if (t.closest('[data-bm-edit]')) return toggleBookmarkEdit();
     if (t.closest('[data-close-modal]')) return modal.close();
+    if (t.closest('[data-reload]')) return location.reload();
     const pick = t.closest('[data-pick-date]');
     if (pick) return openDatePicker(pick);
 
