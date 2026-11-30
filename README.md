@@ -92,6 +92,12 @@ Press **edit** to add or rename groups and links, and to drag them around (links
 between groups). Press **done** to go back to the normal view. URLs without a scheme get `https://`.
 Links open in a new tab.
 
+Icons are looked up by the server: it reads the bookmarked page, uses the icon declared there
+(`<link rel="icon">`), or falls back to `/favicon.ico`. Found icons are cached for 30 days in
+`~/.local/share/startpage/favicons/` (delete that folder to refetch). A site with no icon, or one
+that can't be reached (e.g. intranet sites when you're off the network), shows its first letter
+and is tried again after 6 hours.
+
 ### Pinned pictures
 
 Drop an image file anywhere on the page, or copy an image and press **Ctrl+V**. A pasted image

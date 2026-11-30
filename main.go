@@ -82,7 +82,8 @@ func main() {
 
 	tmpl := template.Must(template.New("").Funcs(funcs).ParseFS(templateFS, "templates/*.html"))
 	app := &App{db: db, tmpl: tmpl, now: time.Now, ver: strconv.FormatInt(time.Now().Unix(), 36),
-		dataDir: filepath.Dir(*dbPath), newRemote: newSCPRemote}
+		dataDir: filepath.Dir(*dbPath), newRemote: newSCPRemote,
+		favicons: newFaviconCache(filepath.Join(filepath.Dir(*dbPath), "favicons"), nil)}
 
 	srv := &http.Server{
 		Addr:              *addr,

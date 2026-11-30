@@ -50,7 +50,7 @@ func loadBookmarks(q querier) ([]*BookmarkGroup, error) {
 		if err := rows.Scan(&b.ID, &b.GroupID, &b.Title, &b.URL); err != nil {
 			return nil, err
 		}
-		b.Favicon = faviconURL(b.URL)
+		b.Favicon = faviconPath(b.ID, b.URL)
 		if g := byID[b.GroupID]; g != nil {
 			g.Links = append(g.Links, b)
 		}
@@ -73,14 +73,6 @@ func normalizeURL(raw string) (string, bool) {
 		return "", false
 	}
 	return u.String(), true
-}
-
-func faviconURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return ""
-	}
-	return u.Scheme + "://" + u.Host + "/favicon.ico"
 }
 
 func hostOf(raw string) string {

@@ -25,6 +25,8 @@ type App struct {
 	newRemote func(host, path string) Remote // the server storage (scp; a fake in tests)
 	syncMu    sync.Mutex
 	syncSess  *syncSession
+
+	favicons *faviconCache // bookmark icons, fetched by the server
 }
 
 func (a *App) routes() http.Handler {
@@ -66,6 +68,7 @@ func (a *App) routes() http.Handler {
 
 	mux.HandleFunc("POST /bookmarks", a.createBookmark)
 	mux.HandleFunc("POST /bookmarks/move", a.moveBookmark)
+	mux.HandleFunc("GET /bookmarks/{id}/favicon", a.bookmarkFavicon)
 	mux.HandleFunc("POST /bookmarks/{id}/rename", a.renameBookmark)
 	mux.HandleFunc("POST /bookmarks/{id}/delete", a.deleteBookmark)
 	mux.HandleFunc("POST /bookmarks/groups", a.createGroup)
