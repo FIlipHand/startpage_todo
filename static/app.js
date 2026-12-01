@@ -86,40 +86,64 @@
   // ---------- tag filter ----------
   // Tags are compared lowercase (the server treats them case-insensitively).
   let activeTags = new Set(store.get('tagFilter', []).map((t) => t.toLowerCase()));
-  const groupTags = (g) => g.dataset.groupTags.split(' ').filter(Boolean);
-  const saveFilter = () => store.set('tagFilter', [...activeTags]);
+  let excludedTags = new Set(store.get('tagFilterExclude', []).map((t) => t.toLowerCase()));
+  for (const t of excludedTags) activeTags.delete(t);
+  const groupTags = (g) => (g.dataset.groupTags || '').split(' ').filter(Boolean);
+  const groupExcluded = (g) => (g.dataset.groupExclude || '').split(' ').filter(Boolean);
+  const saveFilter = () => {
+    store.set('tagFilter', [...activeTags]);
+    store.set('tagFilterExclude', [...excludedTags]);
+  };
 
   function applyFilter() {
     const board = $('#board');
     if (!board) return;
     const groups = $$('.fgroup', board);
     // Drop tags that no longer exist anywhere (a group's tags count even with no tasks).
-    const known = new Set([...$$('.tag-filter [data-tag]', board).map((b) => b.dataset.tag), ...groups.flatMap(groupTags)]);
+    const known = new Set([
+      ...$$('.tag-filter [data-tag]', board).map((b) => b.dataset.tag),
+      ...groups.flatMap(groupTags),
+      ...groups.flatMap(groupExcluded),
+    ]);
     activeTags = new Set([...activeTags].filter((t) => known.has(t)));
-    $$('.tag-filter [data-tag]', board).forEach((b) => b.classList.toggle('active', activeTags.has(b.dataset.tag)));
-    board.classList.toggle('filtering', activeTags.size > 0);
+    excludedTags = new Set([...excludedTags].filter((t) => known.has(t)));
+    $$('.tag-filter [data-tag]', board).forEach((b) => {
+      b.classList.toggle('active', activeTags.has(b.dataset.tag));
+      b.classList.toggle('excluded', excludedTags.has(b.dataset.tag));
+    });
+    const filtering = activeTags.size > 0 || excludedTags.size > 0;
+    board.classList.toggle('filtering', filtering);
 
-    // A group lights up when the selection is exactly its tags.
+    // A group lights up when the selection is exactly its included and excluded tags.
     let groupActive = false;
     for (const g of groups) {
-      const tags = groupTags(g);
-      const on = tags.length === activeTags.size && tags.every((t) => activeTags.has(t));
+      const inc = groupTags(g);
+      const exc = groupExcluded(g);
+      const on = inc.length === activeTags.size && inc.every((t) => activeTags.has(t)) &&
+        exc.length === excludedTags.size && exc.every((t) => excludedTags.has(t));
       g.classList.toggle('active', on);
       groupActive ||= on;
     }
     board.classList.toggle('group-active', groupActive);
 
     const cards = $$('.card', board);
-    if (!activeTags.size) {
+    if (!filtering) {
       cards.forEach((c) => c.classList.remove('f-hide', 'f-dim'));
       return;
     }
-    // A card matches if it, or a card it is nested under, has an active tag.
+    // A card inherits tags from cards it is nested under.
+    // Excluded tags always hide a card; otherwise if any tag is included, it must match one.
+    const hasInc = new Map();
+    const hasExc = new Map();
     const matches = new Map();
     for (const c of cards) { // document order: parents before children
-      const own = (c.dataset.tags || '').split(' ').some((t) => activeTags.has(t));
+      const ownTags = (c.dataset.tags || '').split(' ').filter(Boolean);
       const parent = c.parentElement.closest('.card');
-      matches.set(c, own || (parent ? matches.get(parent) : false));
+      const inc = ownTags.some((t) => activeTags.has(t)) || (parent ? hasInc.get(parent) : false);
+      const exc = ownTags.some((t) => excludedTags.has(t)) || (parent ? hasExc.get(parent) : false);
+      hasInc.set(c, inc);
+      hasExc.set(c, exc);
+      matches.set(c, !exc && (activeTags.size === 0 || inc));
     }
     // Non-matching cards stay (dimmed) when something inside them matches.
     for (const c of cards.reverse()) { // children before parents
@@ -130,14 +154,20 @@
   }
 
   function saveGroup() {
-    if (!activeTags.size) return;
+    if (!activeTags.size && !excludedTags.size) return;
     const tags = [...activeTags];
-    const name = (prompt(`Name for a group with #${tags.join(' #')}:`) || '').trim();
+    const exclude = [...excludedTags];
+    const desc = [
+      tags.length ? tags.map((t) => `#${t}`).join(' ') : '',
+      exclude.length ? `excluding ${exclude.map((t) => `#${t}`).join(' ')}` : '',
+    ].filter(Boolean).join(', ');
+    const name = (prompt(`Name for a group (${desc}):`) || '').trim();
     if (!name) return;
     const same = $$('#board .fgroup-apply').find((b) => b.textContent.trim().toLowerCase() === name.toLowerCase());
     if (same && !confirm(`Replace the tags of the group “${same.textContent.trim()}”?`)) return;
     htmx.ajax('POST', '/filter-groups', {
-      target: '#board', swap: 'outerHTML', values: { name, tags: tags.join(' ') },
+      target: '#board', swap: 'outerHTML',
+      values: { name, tags: tags.join(' '), exclude_tags: exclude.join(' ') },
     });
   }
 
@@ -208,19 +238,27 @@
     const tagBtn = t.closest('.tag-filter [data-tag]');
     if (tagBtn) {
       const tag = tagBtn.dataset.tag;
+      excludedTags.delete(tag);
       activeTags.has(tag) ? activeTags.delete(tag) : activeTags.add(tag);
       saveFilter();
       return applyFilter();
     }
     if (t.closest('[data-clear-filter]')) {
       activeTags.clear();
+      excludedTags.clear();
       saveFilter();
       return applyFilter();
     }
     const applyGroup = t.closest('[data-apply-group]');
     if (applyGroup) { // click a group to filter by it; click it again to show everything
       const g = applyGroup.closest('.fgroup');
-      activeTags = g.classList.contains('active') ? new Set() : new Set(groupTags(g));
+      if (g.classList.contains('active')) {
+        activeTags = new Set();
+        excludedTags = new Set();
+      } else {
+        activeTags = new Set(groupTags(g));
+        excludedTags = new Set(groupExcluded(g));
+      }
       saveFilter();
       return applyFilter();
     }
@@ -232,6 +270,17 @@
       if (!tags.some((x) => x.toLowerCase() === addTag.dataset.addTag.toLowerCase())) tags.push(addTag.dataset.addTag);
       input.value = tags.join(', ');
     }
+  });
+
+  document.addEventListener('contextmenu', (e) => {
+    const tagBtn = e.target.closest('.tag-filter [data-tag]');
+    if (!tagBtn) return;
+    e.preventDefault();
+    const tag = tagBtn.dataset.tag;
+    activeTags.delete(tag);
+    excludedTags.has(tag) ? excludedTags.delete(tag) : excludedTags.add(tag);
+    saveFilter();
+    applyFilter();
   });
 
   // ---------- keyboard ----------

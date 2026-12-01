@@ -114,6 +114,7 @@ main { display: grid; gap: 20px; padding-bottom: 40px; }
 .tag-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .tag-filter .chip { cursor: pointer; border: 1px solid transparent; }
 .tag-filter .chip.active { border-color: currentColor; }
+.tag-filter .chip.excluded { border-color: var(--red); text-decoration: line-through; }
 .tag-filter .clear-filter { display: none; background: none; color: var(--muted); }
 .board.filtering .tag-filter .clear-filter { display: inline-flex; }
 

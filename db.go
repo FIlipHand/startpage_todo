@@ -98,6 +98,10 @@ var migrations = []string{
 	// for rows inserted without one, so the rest of the app needs no changes.
 	`CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);` +
 		uidMigration("tasks", "events", "bookmark_groups", "bookmarks", "filter_groups", "pins"),
+	// 6: excluded tags in filter groups
+	`
+	ALTER TABLE filter_groups ADD COLUMN exclude_tags TEXT NOT NULL DEFAULT '[]';
+	`,
 }
 
 func uidMigration(tables ...string) string {

@@ -510,7 +510,17 @@ func (m *merger) summary(table string, r Record) string {
 	case "bookmarks":
 		return r["url"] + " in “" + m.label("bookmark_groups", r["group"]) + "”"
 	case "filter_groups":
-		return m.display(fieldSpec{Kind: kSet}, r["tags"])
+		var parts []string
+		if r["tags"] != "" {
+			parts = append(parts, m.display(fieldSpec{Kind: kSet}, r["tags"]))
+		}
+		if r["exclude_tags"] != "" {
+			parts = append(parts, "excluding "+m.display(fieldSpec{Kind: kSet}, r["exclude_tags"]))
+		}
+		if len(parts) == 0 {
+			return "none"
+		}
+		return strings.Join(parts, " · ")
 	case "events":
 		if strings.Contains(strings.TrimSpace(r["note"]), "\n") {
 			return "(with a longer note)"
@@ -609,6 +619,19 @@ func (m *merger) sanitize() {
 	sort.Strings(fg)
 	for _, uid := range fg {
 		g := out["filter_groups"][uid]
+		if g["tags"] != "" && g["exclude_tags"] != "" {
+			exc := map[string]bool{}
+			for _, t := range splitSet(g["exclude_tags"]) {
+				exc[strings.ToLower(t)] = true
+			}
+			var kept []string
+			for _, t := range splitSet(g["tags"]) {
+				if !exc[strings.ToLower(t)] {
+					kept = append(kept, t)
+				}
+			}
+			g["tags"] = joinSet(kept)
+		}
 		name := g["name"]
 		for i := 2; names[strings.ToLower(name)]; i++ {
 			name = fmt.Sprintf("%s (%d)", g["name"], i)

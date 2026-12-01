@@ -89,7 +89,8 @@ var syncTables = []tableSpec{
 		ref("parent", "part of", "tasks"), fld("archived", "archived", kBool),
 		cosmetic("position"), cosmetic("collapsed")}},
 	{"events", "event", []fieldSpec{fld("date", "date", kDate), fld("time", "time", kTime), fld("note", "note", kLongText)}},
-	{"filter_groups", "tag group", []fieldSpec{fld("name", "name", kText), fld("tags", "tags", kSet), cosmetic("position")}},
+	{"filter_groups", "tag group", []fieldSpec{
+		fld("name", "name", kText), fld("tags", "tags", kSet), fld("exclude_tags", "excluded tags", kSet), cosmetic("position")}},
 	{"pins", "picture", []fieldSpec{
 		{Key: "img", Kind: kHidden}, {Key: "mime", Kind: kHidden},
 		cosmetic("x"), cosmetic("y"), cosmetic("w"), cosmetic("rot"), cosmetic("z"), cosmetic("anchor")}},
@@ -220,15 +221,18 @@ func exportSnapshot(q querier) (*Snapshot, error) {
 		return nil, err
 	}
 
-	err = scan(`SELECT uid, name, tags, position FROM filter_groups`, func(r *sql.Rows) error {
-		var uid, name, tagJSON string
+	err = scan(`SELECT uid, name, tags, exclude_tags, position FROM filter_groups`, func(r *sql.Rows) error {
+		var uid, name, tagJSON, excludeJSON string
 		var pos float64
-		if err := r.Scan(&uid, &name, &tagJSON, &pos); err != nil {
+		if err := r.Scan(&uid, &name, &tagJSON, &excludeJSON, &pos); err != nil {
 			return err
 		}
-		var list []string
+		var list, excludeList []string
 		json.Unmarshal([]byte(tagJSON), &list)
-		s.Tables["filter_groups"][uid] = Record{"name": name, "tags": joinSet(list), "position": fmtFloat(pos)}
+		json.Unmarshal([]byte(excludeJSON), &excludeList)
+		s.Tables["filter_groups"][uid] = Record{
+			"name": name, "tags": joinSet(list), "exclude_tags": joinSet(excludeList), "position": fmtFloat(pos),
+		}
 		return nil
 	})
 	if err != nil {
@@ -394,14 +398,17 @@ func applySnapshot(tx *sql.Tx, local, merged *Snapshot) error {
 		if !changed("filter_groups", uid) {
 			continue
 		}
-		var lower []string
-		for _, t := range splitSet(r["tags"]) {
-			lower = append(lower, strings.ToLower(t))
+		lowerSet := func(s string) string {
+			out := []string{}
+			for _, t := range splitSet(s) {
+				out = append(out, strings.ToLower(t))
+			}
+			js, _ := json.Marshal(out)
+			return string(js)
 		}
-		js, _ := json.Marshal(lower)
-		if _, err := tx.Exec(`INSERT INTO filter_groups (uid, name, tags, position) VALUES (?, ?, ?, ?)
-			ON CONFLICT(uid) DO UPDATE SET name = excluded.name, tags = excluded.tags, position = excluded.position`,
-			uid, r["name"], string(js), num(r["position"])); err != nil {
+		if _, err := tx.Exec(`INSERT INTO filter_groups (uid, name, tags, exclude_tags, position) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT(uid) DO UPDATE SET name = excluded.name, tags = excluded.tags, exclude_tags = excluded.exclude_tags, position = excluded.position`,
+			uid, r["name"], lowerSet(r["tags"]), lowerSet(r["exclude_tags"]), num(r["position"])); err != nil {
 			return err
 		}
 	}

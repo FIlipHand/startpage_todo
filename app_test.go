@@ -301,21 +301,32 @@ func TestUnknownRoutes(t *testing.T) {
 func TestFilterGroups(t *testing.T) {
 	a := newTestApp(t)
 	post(t, a, "/tasks", url.Values{"text": {"Report #Work #meetings"}, "status": {"todo"}})
-	post(t, a, "/filter-groups", url.Values{"name": {"  Work  "}, "tags": {"Work meetings work"}})
+	post(t, a, "/filter-groups", url.Values{"name": {"  Work  "}, "tags": {"Work meetings work"}, "exclude_tags": {"Later later"}})
 	gs, _ := loadFilterGroups(a.db)
-	if len(gs) != 1 || gs[0].Name != "Work" || strings.Join(gs[0].Tags, ",") != "work,meetings" {
+	if len(gs) != 1 || gs[0].Name != "Work" || strings.Join(gs[0].Tags, ",") != "work,meetings" || strings.Join(gs[0].ExcludeTags, ",") != "later" {
 		t.Fatalf("saved: %+v", gs)
 	}
-	// same name (any case) replaces the tags instead of adding a second group
-	board := post(t, a, "/filter-groups", url.Values{"name": {"work"}, "tags": {"uni"}}).Body.String()
+	// same name (any case) replaces the tags (and excluded tags) instead of adding a second group;
+	// a tag listed in both is kept only in exclude_tags.
+	board := post(t, a, "/filter-groups", url.Values{"name": {"work"}, "tags": {"uni blocked"}, "exclude_tags": {"blocked"}}).Body.String()
 	gs, _ = loadFilterGroups(a.db)
-	if len(gs) != 1 || strings.Join(gs[0].Tags, ",") != "uni" {
+	if len(gs) != 1 || strings.Join(gs[0].Tags, ",") != "uni" || strings.Join(gs[0].ExcludeTags, ",") != "blocked" {
 		t.Fatalf("replaced: %+v", gs)
 	}
-	if !strings.Contains(board, `data-group-tags="uni"`) || !strings.Contains(board, `data-tags="meetings work"`) {
-		t.Fatal("board should render the group and lowercase card tags")
+	if !strings.Contains(board, `data-group-tags="uni"`) || !strings.Contains(board, `data-group-exclude="blocked"`) ||
+		!strings.Contains(board, `Show only #uni · hide #blocked`) || !strings.Contains(board, `data-tags="meetings work"`) {
+		t.Fatalf("board should render the group with excluded tags and lowercase card tags: %s", board)
 	}
-	for _, bad := range []url.Values{{"name": {""}, "tags": {"x"}}, {"name": {"Empty"}, "tags": {"  "}}} {
+	// a group with only excluded tags is valid
+	board = post(t, a, "/filter-groups", url.Values{"name": {"No Later"}, "exclude_tags": {"later"}}).Body.String()
+	gs, _ = loadFilterGroups(a.db)
+	if len(gs) != 2 || len(gs[1].Tags) != 0 || strings.Join(gs[1].ExcludeTags, ",") != "later" {
+		t.Fatalf("exclude-only group: %+v", gs)
+	}
+	if !strings.Contains(board, `data-group-tags="" data-group-exclude="later"`) || !strings.Contains(board, `Hide #later`) {
+		t.Fatal("board should render exclude-only group")
+	}
+	for _, bad := range []url.Values{{"name": {""}, "tags": {"x"}}, {"name": {"Empty"}, "tags": {"  "}, "exclude_tags": {" "}}} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/filter-groups", strings.NewReader(bad.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -325,7 +336,7 @@ func TestFilterGroups(t *testing.T) {
 		}
 	}
 	post(t, a, "/filter-groups/1/delete", nil)
-	if gs, _ = loadFilterGroups(a.db); len(gs) != 0 {
+	if gs, _ = loadFilterGroups(a.db); len(gs) != 1 || gs[0].Name != "No Later" {
 		t.Fatal("not deleted")
 	}
 }

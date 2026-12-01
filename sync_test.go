@@ -92,7 +92,7 @@ func TestSyncTwoMachines(t *testing.T) {
 	post(t, A, "/events", url.Values{"date": {"2026-11-28"}, "time": {"18"}, "note": {"Dinner"}})
 	post(t, A, "/bookmarks/groups", url.Values{"name": {"Uni"}})
 	post(t, A, "/bookmarks", url.Values{"group_id": {"1"}, "url": {"upel.agh.edu.pl"}})
-	post(t, A, "/filter-groups", url.Values{"name": {"Uni"}, "tags": {"uni"}})
+	post(t, A, "/filter-groups", url.Values{"name": {"Uni"}, "tags": {"uni"}, "exclude_tags": {"done-later"}})
 	if rec := uploadPin(t, A, tinyPNG(), map[string]string{"anchor": "main", "x": "0.5", "y": "10", "w": "200", "rot": "1"}); rec.Code != 200 {
 		t.Fatal(rec.Body)
 	}
@@ -132,6 +132,10 @@ func TestSyncTwoMachines(t *testing.T) {
 	if len(snapB.Tables["events"]) != 1 || len(snapB.Tables["bookmarks"]) != 1 || len(snapB.Tables["pins"]) != 1 ||
 		len(snapB.Tables["filter_groups"]) != 1 {
 		t.Fatalf("B is missing rows: %+v", snapB.Tables)
+	}
+	gsB, _ := loadFilterGroups(B.db)
+	if len(gsB) != 1 || strings.Join(gsB[0].Tags, ",") != "uni" || strings.Join(gsB[0].ExcludeTags, ",") != "done-later" {
+		t.Fatalf("B filter group mismatch: %+v", gsB)
 	}
 
 	// --- both machines edit, offline ---
@@ -318,6 +322,18 @@ func TestMergeSetAndCycles(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("breaking a cycle should be reported")
+	}
+
+	// Machine 1 included #x, machine 2 excluded #x in the same filter group: exclude wins.
+	base = newSnapshot()
+	base.Tables["filter_groups"]["g1"] = Record{"name": "Work", "tags": "work", "exclude_tags": ""}
+	local, remote = newSnapshot(), newSnapshot()
+	local.Tables["filter_groups"]["g1"] = Record{"name": "Work", "tags": "work x", "exclude_tags": ""}
+	remote.Tables["filter_groups"]["g1"] = Record{"name": "Work", "tags": "work", "exclude_tags": "x"}
+	res = merge(base, local, remote, nil)
+	g1 := res.Merged.Tables["filter_groups"]["g1"]
+	if g1["tags"] != "work" || g1["exclude_tags"] != "x" {
+		t.Fatalf("filter group overlap not resolved: %+v", g1)
 	}
 }
 
